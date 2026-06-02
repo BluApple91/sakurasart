@@ -1,0 +1,80 @@
+<?php
+
+session_start();
+
+require '../app/db.php';
+
+if (!isset($_SESSION['user_id'])) {
+    http_response_code(401);
+    exit('Login required');
+}
+
+$data = json_decode(
+    file_get_contents('php://input'),
+    true
+);
+
+if (
+    empty($data['image']) ||
+    empty($data['title'])
+) {
+    http_response_code(400);
+    exit('Missing data');
+}
+
+$title = trim($data['title']);
+$image = $data['image'];
+
+/*
+    Expected:
+    data:image/png;base64,iVBOR...
+*/
+
+$image = str_replace(
+    'data:image/png;base64,',
+    '',
+    $image
+);
+
+$image = str_replace(' ', '+', $image);
+
+$imageData = base64_decode($image);
+
+if ($imageData === false) {
+    http_response_code(400);
+    exit('Invalid image');
+}
+
+$filename =
+    uniqid('drawing_') . '.png';
+
+$filepath =
+    '../uploads/' . $filename;
+
+file_put_contents(
+    $filepath,
+    $imageData
+);
+
+$stmt = $conn->prepare("
+    INSERT INTO drawings
+    (
+        user_id,
+        title,
+        filename
+    )
+    VALUES
+    (
+        :user_id,
+        :title,
+        :filename
+    )
+");
+
+$stmt->execute([
+    ':user_id' => $_SESSION['user_id'],
+    ':title' => $title,
+    ':filename' => $filename
+]);
+
+echo 'Drawing saved';
